@@ -859,8 +859,52 @@ Reading, with its limits:
   step (`sbatch phase2_ml/farmshare_train.sbatch`, or ~12 h on the laptop).
 - Rows: `outputs/evaluation_planner_partial.csv`.
 
-### 18.3 Next
-1. Full leave-one-sample-out run (12 models, ≥ 3 seeds) on FarmShare; decide
+### 18.4 Full run: 12 models (FarmShare, 2026-11-26)
+Leave-one-sample-out, 3000 steps, one seed, CPU job array (12 tasks, 16-58 min
+each). All 12 models beat the bilinear baseline on validation NLL. Scored at
+equal real time with the same planner (k = 0.5, harmonic fill), truth B where it
+exists; Poisson-MSE ratio vs raster (> 1 = better than raster):
+
+| sample | target | truth | area | rule | bilinear | smoothed | **learned** | recall rule / smoothed / learned |
+|---|---|---|---|---|---|---|---|---|
+| FP1 | Cu | A | 86 % | **0.79** | 0.71 | 0.78 | 0.79 | 89 / 90 / 89 % |
+| FP1 | Fe | A | 70 % | 1.27 | 1.27 | 1.15 | **1.33** | 99 / 99 / 99 % |
+| FP1 | Mn | A | 68 % | 1.58 | 1.44 | 1.54 | **1.63** | 96 / 96 / 96 % |
+| FP1 | Zn | A | 91 % | **0.82** | 0.78 | 0.80 | 0.82 | 92 / 93 / 92 % |
+| UA1 | Cu | B | 83 % | **1.25** | 1.17 | 1.24 | 1.22 | 93 / 94 / 95 % |
+| UA1 | Fe | B | 87 % | 1.08 | 1.12 | 1.03 | **1.29** | 97 / 97 / 98 % |
+| UA1 | Mn | B | 90 % | 1.09 | 1.04 | **1.09** | 1.05 | 95 / 94 / 95 % |
+| UA1 | Zn | B | 84 % | 1.30 | 1.23 | 1.13 | **1.39** | 97 / 95 / 98 % |
+| UB1 | Cu | B | 74 % | 1.42 | 1.33 | **1.45** | 1.37 | 94 / 94 / 97 % |
+| UB1 | Fe | B | 71 % | 1.50 | 1.51 | 1.41 | **1.56** | 97 / 96 / 97 % |
+| UB1 | Mn | B | 86 % | 1.09 | 1.04 | **1.12** | 1.10 | 94 / 94 / 95 % |
+| UB1 | Zn | B | 71 % | 1.55 | 1.53 | 1.51 | **1.60** | 94 / 94 / 96 % |
+
+Medians over the 12 cases (Poisson-MSE ratio / recall):
+
+| planner | k = 0.5, harmonic | k = 1, harmonic |
+|---|---|---|
+| rule | 1.26 / 95 % | 1.55 / 91 % |
+| bilinear control | 1.20 | 1.50 |
+| smoothed control | 1.14 / 94 % | 1.43 / 89 % |
+| **learned** | **1.31 / 96 %** | **1.65 / 94 %** |
+
+Reading:
+- The learned planner beats raster in 10/12 cases (k = 0.5) and 11/12 (k = 1),
+  and beats the better of the two non-learned controls in 8/12 (k = 0.5) and
+  9/12 (k = 1) cases. The fixed controls are not consistently better than the
+  rule; the learned map is.
+- Recall is the best or tied in 10/12 cases at k = 0.5 (-1 point on FP1 Cu/Zn),
+  +3 points median at k = 1.
+- The gain over the rule is modest (median +4 % MSE ratio at k = 0.5, +6 % at
+  k = 1) and comes mostly from Fe and Zn; Cu and Mn are a draw. FP1 Cu/Zn
+  stay below raster for every planner (scanned area 86-91 %: nothing to save).
+- One seed: the run-to-run spread seen in §18.2 is of the order of these
+  differences, so this is a consistent trend, not yet a significant result.
+- Rows: `outputs/evaluation_planner.csv`; logs `phase2_ml/logs/`.
+
+### 18.5 Next
+1. Done once (§18.4). Repeat with ≥ 3 seeds (job array, ~1 h); decide
    on a criterion fixed in advance: learned vs the better control per case, on
    recall and MSE.
 2. If it holds: wire the model into `xrf_pipeline.py` as an optional planner
@@ -868,4 +912,4 @@ Reading, with its limits:
 3. Then the models listed in `phase2_ml/README.md` (fine measurements as graph
    nodes, Noise2Noise denoising, uncertainty-driven acquisition).
 
-*End of report (v9).*
+*End of report (v10).*

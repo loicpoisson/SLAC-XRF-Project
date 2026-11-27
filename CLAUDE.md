@@ -108,7 +108,7 @@ SLAC-XRF-Project/
 │   └── utils/                    ← all shared logic (loader, strategy, dwell,
 │                                    reconstruction, line_scan, evaluation, ...)
 ├── tests/             ← pytest suite (`python -m pytest -q tests`)
-├── phase2_ml/         ← ML notebooks (separate torch env)
+├── phase2_ml/         ← ML docs, FarmShare sbatch, old U-Net notebook (torch env)
 └── outputs/           ← progress report, evaluation CSVs, figures
 
 ## Code Conventions
