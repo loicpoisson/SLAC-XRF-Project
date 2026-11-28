@@ -166,3 +166,29 @@ def test_bench_reproduces_the_reference_evaluation():
     got = case.score(*case.rule_plan(1.0), draws=1, boot=20)[0]
     assert got["mse_ratio"] == pytest.approx(float(want["mse_ratio"]), rel=1e-6)
     assert got["area"] == pytest.approx(float(want["area"]), rel=1e-6)
+
+
+def test_shared_model_target_one_hot_and_weighted_loss(tmp_path):
+    torch = pytest.importorskip("torch")
+    from ml.data import _with_target, ELEMENTS, N_TARGET
+    from ml.train import train, predict, save, load
+    x = np.zeros((5, N_FEATURES), np.float32)
+    assert _with_target(x, "Zn.Ka", False) is x                 # per-element: unchanged
+    xs = _with_target(x, "Zn.Ka", True)
+    assert xs.shape == (5, N_FEATURES + N_TARGET)
+    assert (xs[:, N_FEATURES + ELEMENTS.index("Zn.Ka")] == 1).all() and xs.sum() == 5
+    # two "elements" at very different count levels, one shared model
+    a, b = _example(seed=0), _example(seed=1)
+    for ex, el, k in ((a, "Fe.Ka", 1.0), (b, "Cu.Ka", 50.0)):
+        ex["x"] = _with_target(ex["x"], el, True)
+        ex["y"] = ex["y"] * k
+        ex["scale"] = np.float32(ex["y"].mean() / ex["base"].mean())
+        ex["w"] = np.float32(1.0 / ex["y"].mean())
+    model, hist = train([a, b], steps=60, batch=2048, eval_every=30, device="cpu",
+                        log=lambda *_: None, block=8)
+    assert hist["best_nll"] <= hist["base_nll"]
+    save(model, tmp_path / "s.pt", {"hidden": 32, "layers": 3, "target": "shared",
+                                    "targets": ["Fe.Ka", "Cu.Ka"], "heldout": "none"})
+    again, meta = load(tmp_path / "s.pt")                       # n_features restored
+    assert meta["n_features"] == N_FEATURES + N_TARGET
+    np.testing.assert_allclose(predict(again, a), predict(model, a), rtol=1e-6)

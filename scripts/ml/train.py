@@ -34,13 +34,21 @@ def fold_examples(test_sample, target, scans=SCANS):
     return [make_example(s, target, px)[0] for s, px in scans if s != test_sample]
 
 
+def fold_examples_shared(test_sample, targets, scans=SCANS):
+    """Training examples of the model shared across elements: every scan of the
+    OTHER samples, once per target element."""
+    return [make_example(s, t, px, shared=True)[0]
+            for t in targets for s, px in scans if s != test_sample]
+
+
 def _nll(model, ex, t, idx, h=None):
     if h is None:
         h = model.encode(t["x"], t["src"], t["dst"], t["erel"])
     base = t["base"][idx]
     rel = model.decode(h, t["nbr"][idx], t["qrel"][idx], base, ex["rho"],
                        float(ex["base"].mean()))
-    return poisson_nll(float(ex["scale"]) * rel, t["y"][idx], float(ex["t"]))
+    return float(ex.get("w", 1.0)) * poisson_nll(float(ex["scale"]) * rel,
+                                               t["y"][idx], float(ex["t"]))
 
 
 def pick_device(name="auto"):
@@ -56,7 +64,7 @@ def train(examples, steps=1500, batch=16384, hidden=32, layers=3, lr=2e-3,
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
     device = pick_device(device)
-    model = RateGNN(N_FEATURES, hidden, layers).to(device)
+    model = RateGNN(examples[0]["x"].shape[1], hidden, layers).to(device)
     opt = torch.optim.Adam(model.parameters(), lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, steps)
     data = []
@@ -124,6 +132,7 @@ def predict(model, ex, chunk=200000):
 def save(model, path, meta):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    meta = {**meta, "n_features": int(model.enc[0].in_features)}
     torch.save({"state": model.state_dict(), "meta": meta}, path)
     path.with_suffix(".json").write_text(json.dumps(meta, indent=2))
 
@@ -131,6 +140,6 @@ def save(model, path, meta):
 def load(path):
     ck = torch.load(path, map_location="cpu", weights_only=True)
     m = ck["meta"]
-    model = RateGNN(N_FEATURES, m["hidden"], m["layers"])
+    model = RateGNN(m.get("n_features", N_FEATURES), m["hidden"], m["layers"])
     model.load_state_dict(ck["state"])
     return model, m

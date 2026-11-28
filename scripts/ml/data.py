@@ -21,6 +21,7 @@ from utils.reconstruction import fill_bilinear
 ELEMENTS = ["Fe.Ka", "Au.La", "Al.Ka", "Si.Ka", "P.Ka", "S.Ka", "Cl.Ka", "K.Ka",
             "Ca.Ka", "Ti.Ka", "V.Ka", "Cr.Ka", "Mn.Ka", "Cu.Ka", "Zn.Ka"]
 N_FEATURES = len(ELEMENTS) + 3     # + target (absolute), target @250, local contrast
+N_TARGET = len(ELEMENTS)           # shared model: one-hot of the target element
 
 # every (sample, fine pixel) with a full fine scan: UA1/UB1 also have 50 um
 SCANS = [("UA1_P1", 25), ("UB1_P1", 25), ("UA1_P1", 50), ("UB1_P1", 50), ("FP1_P1", 50)]
@@ -105,23 +106,37 @@ def queries(case):
             base.reshape(-1).astype(np.float32))
 
 
-def make_example(sample, target, fine_px=None, labels=True):
+def _with_target(x, target, shared):
+    if not shared:
+        return x
+    onehot = np.zeros((len(x), N_TARGET), np.float32)
+    onehot[:, ELEMENTS.index(target)] = 1.0
+    return np.concatenate([x, onehot], axis=1)
+
+
+def make_example(sample, target, fine_px=None, labels=True, shared=False):
     """Dict of numpy arrays for one case. `scale` = coarse->fine count scale:
     measured on the example itself when it is a training example (labels=True),
-    left to the caller otherwise."""
+    left to the caller otherwise.
+
+    shared=True: input for the model shared across elements - the features get
+    a one-hot of the target, and the loss weight `w` = 1 / mean counts, so that
+    bright elements do not dominate the training of the weak ones."""
     case = Case(sample, target, fine_px or SAMPLES[sample])
     ny, nx = case.maps["c100"].shape
     src, dst, rel = grid_edges(ny, nx)
     nbr, qrel, base = queries(case)
     ex = {"sample": sample, "target": target, "fine_px": case.fine_px,
-          "x": node_features(case), "src": src, "dst": dst, "erel": rel,
+          "x": _with_target(node_features(case), target, shared), "src": src, "dst": dst, "erel": rel,
           "nbr": nbr, "qrel": qrel, "base": base,
           "rho": np.float32(case.fine_px / 100.0), "shape": case.shape,
-          "cshape": (ny, nx), "coarse_dwell": np.float32(case.dwell["c100"])}
+          "cshape": (ny, nx), "coarse_dwell": np.float32(case.dwell["c100"]),
+          "shared": shared}
     if labels:
         y = case.maps["A"].reshape(-1).astype(np.float32)          # counts at 10 ms
         valid = ((case.maps["A"].sum(axis=1) > 0)[:, None] & case.edge_ok
                  & case.full).reshape(-1)
         ex.update(y=y, valid=valid, t=np.float32(case.dwell["A"] / T_REF),
-                  scale=np.float32(y[valid].mean() / max(base[valid].mean(), 1e-9)))
+                  scale=np.float32(y[valid].mean() / max(base[valid].mean(), 1e-9)),
+                  w=np.float32(1.0 / max(float(y[valid].mean()), 1e-6) if shared else 1.0))
     return ex, case

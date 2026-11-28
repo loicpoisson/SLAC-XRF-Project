@@ -72,6 +72,15 @@ def evaluate(sample, target, args):
         else:
             MISSING.append(str(ckpt))
             print(f"    WARNING: no checkpoint {ckpt} - controls only for this case")
+        shared = Path(args.models) / "shared" / f"heldout_{sample}.pt"
+        if shared.exists():                 # model shared across elements
+            from ml.data import make_example
+            from ml.plan import rate_learned
+            from ml.train import load
+            model, meta = load(shared)
+            assert meta["heldout"] == sample and target in meta["targets"]
+            ex, _ = make_example(sample, target, labels=False, shared=True)
+            rates["shared"] = rate_learned(case, ex, model)
     for name, rate in rates.items():
         for k, area in areas.items():
             for fill in ("rate", "harmonic"):
