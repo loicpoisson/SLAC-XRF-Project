@@ -903,13 +903,55 @@ Reading:
   differences, so this is a consistent trend, not yet a significant result.
 - Rows: `outputs/evaluation_planner.csv`; logs `phase2_ml/logs/`.
 
-### 18.5 Next
-1. Done once (§18.4). Repeat with ≥ 3 seeds (job array, ~1 h); decide
-   on a criterion fixed in advance: learned vs the better control per case, on
-   recall and MSE.
+### 18.5 One model shared across elements, 4 seeds (FarmShare, 2026-11-27/29)
+`14_train_planner.py --shared`: one model per held-out sample, trained on the
+4 targets at once; the target is an input (one-hot over the 15 channels) and
+each example's loss is weighted by 1/mean(counts) so Fe does not dominate.
+6000 steps, seeds 0-3 (`farmshare_shared_array.sbatch`,
+`farmshare_shared_seeds.sbatch`; all rows, with a `seed` column, in
+`outputs/evaluation_planner_shared.csv`). Poisson-MSE ratio vs raster, harmonic fill,
+truth B where it exists:
+
+| k = 0.5 | rule | best control | per-element (seed 0) | shared, mean of 4 seeds |
+|---|---|---|---|---|
+| FP1 Cu | 0.79 | 0.79 | 0.79 | 0.79 |
+| FP1 Fe | 1.27 | 1.27 | 1.33 | **1.37** |
+| FP1 Mn | 1.58 | 1.58 | 1.63 | 1.63 |
+| FP1 Zn | 0.82 | 0.82 | 0.82 | 0.82 |
+| UA1 Cu | 1.25 | 1.25 | 1.22 | 1.23 |
+| UA1 Fe | 1.08 | 1.12 | 1.30 | 1.28 |
+| UA1 Mn | 1.09 | 1.09 | 1.05 | 1.06 |
+| UA1 Zn | 1.30 | 1.30 | 1.39 | 1.39 |
+| UB1 Cu | 1.42 | 1.45 | 1.37 | 1.41 |
+| UB1 Fe | 1.50 | 1.51 | 1.56 | **1.58** |
+| UB1 Mn | 1.09 | 1.12 | 1.10 | 1.09 |
+| UB1 Zn | 1.55 | 1.55 | 1.60 | **1.63** |
+| **median** | 1.26 | | 1.31 | **1.32** |
+
+At k = 1 the medians are 1.55 (rule), 1.65 (per-element), 1.68 (shared).
+Median hot-spot recall of the shared model: 96 % (k = 0.5), 94 % (k = 1), for
+every seed.
+
+Reading:
+- Seeds agree closely: per-case spread ≈ 0.005-0.02, spread of the median
+  0.007. Differences of a few hundredths per case are therefore real for
+  these data, not training noise.
+- Robust gain over every non-learned control on Fe (3/3 samples), Zn (UA1,
+  UB1) and FP1 Mn; Cu and the UA1/UB1 Mn cases are a draw or a small loss.
+  Even the worst seed beats the best control in 6/12 cases (k = 0.5).
+- The shared model **matches** the per-element models (better in 7/12,
+  median +0.01); it does not clearly beat them. Its value is one model for
+  all elements, at no loss, which is the prerequisite for adding elements
+  and samples.
+- Correction to §18.4: counted strictly (ties are not wins), the per-element
+  models beat the best control in 6/12 cases at k = 0.5, not 8/12.
+- Limit: 3 samples only; the result must be confirmed on more data.
+
+### 18.6 Next
+1. Done (§18.4, §18.5): seeds and shared model.
 2. If it holds: wire the model into `xrf_pipeline.py` as an optional planner
    (`--planner learned`), keeping the rule as the default.
 3. Then the models listed in `phase2_ml/README.md` (fine measurements as graph
    nodes, Noise2Noise denoising, uncertainty-driven acquisition).
 
-*End of report (v10).*
+*End of report (v11).*
