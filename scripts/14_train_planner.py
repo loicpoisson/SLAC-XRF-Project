@@ -44,11 +44,36 @@ def parse_args(argv=None):
     p.add_argument("--force", action="store_true", help="retrain existing checkpoints")
     p.add_argument("--shared", action="store_true",
                    help="one model shared across --targets (per held-out sample)")
+    p.add_argument("--xgb", action="store_true",
+                   help="XGBoost baseline instead of the GNN, shared across --targets "
+                        "(phase2_ml/models/xgb/heldout_<sample>.json)")
     return p.parse_args(argv)
+
+
+def train_xgb(args):
+    """XGBoost baseline (scripts/ml/xgb.py), one model per held-out sample."""
+    from ml.train import fold_examples_shared
+    from ml import xgb as X
+    for sample in args.samples:
+        path = Path(args.out) / "xgb" / f"heldout_{sample}.json"
+        if path.exists() and not args.force:
+            print(f"{path} exists - skipped  (--force to retrain)")
+            continue
+        print(f"\n=== XGBoost, held-out {sample} ===", flush=True)
+        t0 = time.time()
+        examples = fold_examples_shared(sample, args.targets)
+        booster, hist = X.train(examples, seed=args.seed)
+        meta = {"heldout": sample, "targets": args.targets, "seed": args.seed,
+                "trained_on": [f"{e['sample']}@{e['fine_px']}:{e['target']}" for e in examples],
+                "history": hist, "minutes": (time.time() - t0) / 60}
+        X.save(booster, path, meta)
+        print(f"  saved {path}  ({meta['minutes']:.1f} min)", flush=True)
 
 
 def main(argv=None):
     args = parse_args(argv)
+    if args.xgb:
+        return train_xgb(args)
     from ml.train import fold_examples, fold_examples_shared, train, save, pick_device
     print(f"device: {pick_device(args.device)}")
     groups = [("shared", args.targets)] if args.shared else [(t, [t]) for t in args.targets]

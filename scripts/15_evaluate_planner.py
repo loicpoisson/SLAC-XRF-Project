@@ -81,6 +81,14 @@ def evaluate(sample, target, args):
             assert meta["heldout"] == sample and target in meta["targets"]
             ex, _ = make_example(sample, target, labels=False, shared=True)
             rates["shared"] = rate_learned(case, ex, model)
+        xgbm = Path(args.models) / "xgb" / f"heldout_{sample}.json"
+        if xgbm.exists():                   # XGBoost baseline (shared across elements)
+            from ml.data import make_example
+            from ml import xgb as X
+            booster, meta = X.load(xgbm)
+            assert meta["heldout"] == sample and target in meta["targets"]
+            ex, _ = make_example(sample, target, labels=False, shared=True)
+            rates["xgb"] = X.rate_xgb(case, ex, booster)
     for name, rate in rates.items():
         for k, area in areas.items():
             for fill in ("rate", "harmonic"):

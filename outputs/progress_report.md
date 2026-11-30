@@ -947,11 +947,54 @@ Reading:
   models beat the best control in 6/12 cases at k = 0.5, not 8/12.
 - Limit: 3 samples only; the result must be confirmed on more data.
 
-### 18.6 Next
+### 18.6 A simpler learned model: XGBoost (local, 2026-11-30)
+Is a graph network needed? `scripts/ml/xgb.py` (`14_train_planner.py --xgb`)
+fits gradient-boosted trees on the same examples, folds and target as the
+shared GNN: per fine pixel, the 4 surrounding 100 um nodes' features
+interpolated bilinearly, their means over 1 and 2 rings of neighbours, the
+target's min/max over the 4 nodes and the position in the cell; Poisson
+objective with the bilinear baseline as offset (the trees learn a
+multiplicative correction, like the GNN); early stopping on the spatial
+validation blocks. One model per held-out sample, ~7-10 min on 8 CPUs,
+one seed. Rows: `outputs/evaluation_planner_xgb.csv`.
+
+| k = 0.5, harmonic | rule | best control | GNN shared (4 seeds) | XGBoost |
+|---|---|---|---|---|
+| FP1 Cu | 0.79 | 0.79 | 0.79 | 0.80 |
+| FP1 Fe | 1.27 | 1.27 | **1.37** | 1.29 |
+| FP1 Mn | 1.58 | 1.58 | **1.63** | 1.58 |
+| FP1 Zn | 0.82 | 0.82 | 0.82 | 0.82 |
+| UA1 Cu | 1.25 | 1.25 | 1.23 | 1.25 |
+| UA1 Fe | 1.08 | 1.12 | **1.28** | 1.17 |
+| UA1 Mn | 1.09 | 1.09 | 1.06 | 1.08 |
+| UA1 Zn | 1.30 | 1.30 | **1.39** | 1.32 |
+| UB1 Cu | 1.42 | 1.45 | 1.41 | **1.47** |
+| UB1 Fe | 1.50 | 1.51 | 1.58 | 1.58 |
+| UB1 Mn | 1.09 | 1.12 | 1.09 | 1.11 |
+| UB1 Zn | 1.55 | 1.55 | 1.63 | 1.64 |
+| **median** | 1.26 | | **1.32** | 1.27 |
+| median recall | 95 % | | 96 % | 96 % |
+
+At k = 1: medians 1.55 (rule), 1.68 (GNN shared), 1.68 (XGBoost); recall
+91 / 94 / 95 %.
+
+Reading:
+- XGBoost beats raster in 10/12 cases and the best non-learned control in
+  8/12 (GNN: 6/12): its gains are smaller but spread over more cases, and it
+  has the best hot-spot recall.
+- The GNN keeps the large gains: Fe and Zn of UA1 and FP1 (+0.05 to +0.11
+  over XGBoost), where the useful context is wider than 2 rings of
+  neighbours or is non-local.
+- Neither dominates (XGBoost better in 7/12 cases at k = 0.5, 5/12 at k = 1;
+  median favours the GNN at k = 0.5, tie at k = 1). Most of the "learned"
+  gain is available to a simple model with hand-made features; the GNN adds
+  the biggest single-case gains. Same caveat: 3 samples, XGBoost one seed.
+
+### 18.7 Next
 1. Done (§18.4, §18.5): seeds and shared model.
 2. If it holds: wire the model into `xrf_pipeline.py` as an optional planner
    (`--planner learned`), keeping the rule as the default.
 3. Then the models listed in `phase2_ml/README.md` (fine measurements as graph
    nodes, Noise2Noise denoising, uncertainty-driven acquisition).
 
-*End of report (v11).*
+*End of report (v12).*

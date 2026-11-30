@@ -192,3 +192,17 @@ def test_shared_model_target_one_hot_and_weighted_loss(tmp_path):
     again, meta = load(tmp_path / "s.pt")                       # n_features restored
     assert meta["n_features"] == N_FEATURES + N_TARGET
     np.testing.assert_allclose(predict(again, a), predict(model, a), rtol=1e-6)
+
+
+def test_xgboost_baseline_learns_the_clean_channel_and_round_trips(tmp_path):
+    pytest.importorskip("xgboost")
+    from ml import xgb as X
+    ex = _example()
+    booster, hist = X.train([ex], rounds=200, nthread=2, log=lambda *_: None, block=8)
+    pred = X.predict(booster, ex).ravel() * float(ex["scale"])
+    base = ex["base"] * float(ex["scale"])
+    nll = lambda mu: float(np.mean(mu - ex["y"] * np.log(np.maximum(mu, 1e-9))))
+    assert nll(pred) < nll(base) - 0.02                         # beats the bilinear baseline
+    X.save(booster, tmp_path / "m.json", {"heldout": "none", "history": hist})
+    again, meta = X.load(tmp_path / "m.json")
+    np.testing.assert_allclose(X.predict(again, ex), X.predict(booster, ex), rtol=1e-6)
